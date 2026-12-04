@@ -46,6 +46,7 @@
 #include "ScriptedGossip.h"
 #include "ScriptMgr.h"
 #include "SpellAuraEffects.h"
+#include "SpellHistory.h"
 #include "TemporarySummon.h"
 #include "Transport.h"
 #include "World.h"
@@ -17480,9 +17481,9 @@ void bot_ai::DoRubyDrakeVehicleStrats(uint32 diff)
     if (vehicles > 1 && evas)
     {
         bool canManeuver = !drake->HasAuraType(SPELL_AURA_MOD_ATTACKER_SPELL_HIT_CHANCE) && evas->GetStackAmount() >= 5 &&
-            !drake->HasSpellCooldown(50240);
+            !drake->GetSpellHistory()->HasCooldown(50240);
         bool canMartyr = !drake->HasAuraType(SPELL_AURA_SPELL_MAGNET) &&
-            !drake->HasSpellCooldown(50253);
+            !drake->GetSpellHistory()->HasCooldown(50253);
 
         if ((!finalEncounter || canMartyr) && canManeuver)
         {
@@ -17627,7 +17628,7 @@ void bot_ai::DoEmeraldDrakeVehicleStrats(uint32 diff)
     if (!target)
     {
         drakespell = drake->m_spells[1]; //Touch the Nightmare
-        if (!drake->HasSpellCooldown(drakespell))
+        if (!drake->GetSpellHistory()->HasCooldown(drakespell))
         {
             if ((eregos && drakeHpPct >= ((opponent->GetHealth() < (rift ? 50000u : 25000u)) ? 31 : 80)) ||
                 (drakeHpPct >= 90 && Rand() < 50 && !opponent->HasAura(drakespell)))
@@ -17717,7 +17718,7 @@ void bot_ai::DoAmberDrakeVehicleStrats(uint32 diff)
 
     bool finalEncounter = master->GetInstanceScript() && master->GetInstanceScript()->GetBossState(2) == DONE; //DATA_UROM
 
-    if (eregos && !drake->HasSpellCooldown(drake->m_spells[1]) && IsCasting(opponent) &&
+    if (eregos && !drake->GetSpellHistory()->HasCooldown(drake->m_spells[1]) && IsCasting(opponent) &&
         opponent->HasAuraType(SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK) && opponent->GetDiminishing(DIMINISHING_STUN) <= DIMINISHING_LEVEL_2)
     {
         drakespell = drake->m_spells[1]; //Stop Time
@@ -17792,7 +17793,7 @@ void bot_ai::DoArgentMountVehicleStrats(uint32 diff)
     //68282 Charge
     //62552 Defend
 
-    if (!mount->HasSpellCooldown(mount->m_spells[3])) //Defend
+    if (!mount->GetSpellHistory()->HasCooldown(mount->m_spells[3])) //Defend
     {
         Aura const* myde = mount->GetAura(mount->m_spells[3]);
         if (!myde || myde->GetStackAmount() < myde->GetSpellInfo()->StackAmount || myde->GetDuration() <= 8000)
@@ -17815,7 +17816,7 @@ void bot_ai::DoArgentMountVehicleStrats(uint32 diff)
         AuraEffect const* def = opponent->GetAuraEffect(SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN,SPELLFAMILY_GENERIC, 2007, EFFECT_0);
         if (!def)
             def = opponent->GetAuraEffect(SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN,SPELLFAMILY_GENERIC, 2007, EFFECT_2);
-        if ((!def || def->GetBase()->GetStackAmount() < 2) && !mount->HasSpellCooldown(mount->m_spells[2]))
+        if ((!def || def->GetBase()->GetStackAmount() < 2) && !mount->GetSpellHistory()->HasCooldown(mount->m_spells[2]))
         {
             mountspell = mount->m_spells[2]; //Charge
             target = opponent;

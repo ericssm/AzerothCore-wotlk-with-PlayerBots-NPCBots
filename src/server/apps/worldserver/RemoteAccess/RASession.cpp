@@ -32,8 +32,16 @@
 
 using boost::asio::ip::tcp;
 
+Acore::Net::IpAllowList RASession::_allowList;
+
 void RASession::Start()
 {
+    if (!_allowList.IsAllowed(_socket.remote_endpoint().address()))
+    {
+        LOG_INFO("commands.ra", "Refused RA connection from IP {}: not in Ra.AllowedIPs", GetRemoteIpAddress());
+        return;
+    }
+
     // wait 1 second for active connections to send negotiation request
     for (int counter = 0; counter < 10 && _socket.available() == 0; counter++)
         std::this_thread::sleep_for(100ms);
@@ -155,12 +163,12 @@ bool RASession::CheckAccessLevel(std::string const& user)
 bool RASession::CheckPassword(std::string const& user, std::string const& pass)
 {
     std::string safe_user = user;
-    std::transform(safe_user.begin(), safe_user.end(), safe_user.begin(), [](unsigned char c) { return ::toupper(c); });
+    std::transform(safe_user.begin(), safe_user.end(), safe_user.begin(), ::toupper);
     Utf8ToUpperOnlyLatin(safe_user);
 
     std::string safe_pass = pass;
     Utf8ToUpperOnlyLatin(safe_pass);
-    std::transform(safe_pass.begin(), safe_pass.end(), safe_pass.begin(), [](unsigned char c) { return ::toupper(c); });
+    std::transform(safe_pass.begin(), safe_pass.end(), safe_pass.begin(), ::toupper);
 
     auto* stmt = LoginDatabase.GetPreparedStatement(LOGIN_SEL_CHECK_PASSWORD_BY_NAME);
 
