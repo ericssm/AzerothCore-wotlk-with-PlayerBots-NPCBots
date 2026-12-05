@@ -165,13 +165,8 @@ public:
         float Orientation = 0.0f; // the creature's "real" orientation while casting
     } _spellFocusInfo;
 
-    [[nodiscard]] uint32 GetShieldBlockValue() const override;
-    /*
-    {
-        return (GetLevel() / 2 + uint32(GetStat(STAT_STRENGTH) / 20));
-    }
-    */
-
+    [[nodiscard]] uint32 GetShieldBlockValue() const;
+    
     [[nodiscard]] SpellSchoolMask GetMeleeDamageSchoolMask(WeaponAttackType /*attackType*/ = BASE_ATTACK, uint8 /*damageIndex*/ = 0) const override { return m_meleeDamageSchoolMask; }
     void SetMeleeDamageSchool(SpellSchools school) { m_meleeDamageSchoolMask = SpellSchoolMask(1 << school); }
 
@@ -240,6 +235,7 @@ public:
     [[nodiscard]] bool hasLootRecipient() const { return m_lootRecipient || m_lootRecipientGroup; }
     bool isTappedBy(Player const* player) const;    // return true if the creature is tapped by the player or a member of his party.
     [[nodiscard]] bool CanGeneratePickPocketLoot() const;
+    [[nodiscard]] bool IsKilledUnderPossessedAI() const { return _killedUnderPossessedAI; }
     void SetPickPocketLootTime();
     void ResetPickPocketLootTime() { lootPickPocketRestoreTime = 0; }
 
@@ -617,6 +613,10 @@ private:
     //end bot system
 
     void ForcedDespawn(Milliseconds timeMSToDespawn = 0ms, Seconds forcedRespawnTimer = 0s);
+    bool RestoreAIAfterCharmedDeath();
+
+    // PossessedAI::JustDied disabled the loot of a creature killed under it; it misses JustDied once restored
+    bool _killedUnderPossessedAI{false};
 
     [[nodiscard]] bool CanPeriodicallyCallForAssistance() const;
 
