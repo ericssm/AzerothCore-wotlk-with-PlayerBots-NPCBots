@@ -1227,6 +1227,13 @@ void Creature::CalculateMinMaxDamage(WeaponAttackType attType, bool normalized, 
     minDamage = ((weaponMinDamage + baseValue) * dmgMultiplier * basePct + totalValue) * totalPct;
     maxDamage = ((weaponMaxDamage + baseValue) * dmgMultiplier * basePct + totalValue) * totalPct;
 
+    // Disarm for creatures
+    if (HasWeapon(attType) && !HasWeaponForAttack(attType))
+    {
+        minDamage *= 0.5f;
+        maxDamage *= 0.5f;
+    }
+
     // pussywizard: crashfix (casting negative to uint => min > max => assertion in urand)
     if (minDamage < 0.0f || minDamage > 1000000000.0f)
         minDamage = 0.0f;
