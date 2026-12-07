@@ -35,8 +35,8 @@
 #include "ObjectMgr.h"
 #include "Pet.h"
 #include "Player.h"
-#include "Realm.h"
 #include "RBAC.h"
+#include "Realm.h"
 #include "ReputationMgr.h"
 #include "ScriptMgr.h"
 #include "SpellAuras.h"
@@ -46,6 +46,7 @@
 #include "World.h"
 #include "WorldPacket.h"
 #include "WorldStatePackets.h"
+#include <algorithm>
 
 //npcbot
 #include "bot_ai.h"
@@ -401,55 +402,47 @@ inline void Battleground::_ProcessResurrect(uint32 diff)
     {
         if (GetReviveQueueSize())
         {
-            for (std::map<ObjectGuid, GuidVector>::iterator itr = m_ReviveQueue.begin(); itr != m_ReviveQueue.end(); ++itr)
+            std::map<ObjectGuid, GuidVector> reviveQueue;
+            reviveQueue.swap(m_ReviveQueue);
+
+            for (auto const& [guideGuid, queue] : reviveQueue)
             {
                 Creature* sh = nullptr;
-                for (ObjectGuid const& guid : itr->second)
+                bool castVisual = false;
+                for (ObjectGuid const& guid : queue)
                 {
-                    //npcbot
-                    if (guid.IsCreature())
+                    Player* player = ObjectAccessor::FindPlayer(guid);
+                    if (!player || !player->IsInWorld())
+                        continue;
+
+                    if (!player->HasPlayerFlag(PLAYER_FLAGS_GHOST))
                     {
-                        if (Creature const* cbot = BotDataMgr::FindBot(guid.GetEntry()))
-                        {
-                            Creature* bot = const_cast<Creature*>(cbot);
-                            ASSERT(bot->IsInWorld());
-                            if (!sh)
-                                sh = bot->GetMap()->GetCreature(itr->first);
-                            if (sh)
-                            {
-                                if (bot->GetExactDist(sh) > 15.0f)
-                                    bot->NearTeleportTo(*sh);
-                                sh->CastSpell(sh, SPELL_SPIRIT_HEAL, true);
-                            }
-                            bot->CastSpell(bot, SPELL_RESURRECTION_VISUAL, true);
-                            m_ResurrectQueue.push_back(guid);
-                        }
+                        player->RemoveAurasDueToSpell(SPELL_WAITING_FOR_RESURRECT);
                         continue;
                     }
-                    //end npcbot
 
-                    Player* player = ObjectAccessor::FindPlayer(guid);
-                    if (!player)
-                        continue;
+                    if (!sh)
+                        sh = player->GetMap()->GetCreature(guideGuid);
 
-                    if (!sh && player->IsInWorld())
+                    if (!sh || !sh->IsWithinDistInMap(player, AREA_SPIRIT_HEALER_RANGE))
                     {
-                        sh = player->GetMap()->GetCreature(itr->first);
-                        // only for visual effect
-                        if (sh)
-                            // Spirit Heal, effect 117
-                            sh->CastSpell(sh, SPELL_SPIRIT_HEAL, true);
+                        player->RemoveAurasDueToSpell(SPELL_WAITING_FOR_RESURRECT);
+                        continue;
+                    }
+
+                    if (!castVisual)
+                    {
+                        // only for visual effect - Spirit Heal, effect 117
+                        sh->CastSpell(sh, SPELL_SPIRIT_HEAL, true);
+                        castVisual = true;
                     }
 
                     // Resurrection visual
                     player->CastSpell(player, SPELL_RESURRECTION_VISUAL, true);
                     m_ResurrectQueue.push_back(guid);
                 }
-
-                itr->second.clear();
             }
 
-            m_ReviveQueue.clear();
             m_LastResurrectTime = 0;
         }
         else
@@ -472,6 +465,13 @@ inline void Battleground::_ProcessResurrect(uint32 diff)
             Player* player = ObjectAccessor::FindPlayer(guid);
             if (!player)
                 continue;
+
+            if (!player->HasPlayerFlag(PLAYER_FLAGS_GHOST))
+            {
+                player->RemoveAurasDueToSpell(SPELL_WAITING_FOR_RESURRECT);
+                continue;
+            }
+
             player->ResurrectPlayer(1.0f);
             player->CastSpell(player, 6962, true);
             player->CastSpell(player, SPELL_SPIRIT_HEAL_MANA, true);
@@ -1705,6 +1705,21 @@ bool Battleground::UpdateBotScore(Creature const* bot, uint32 type, uint32 value
 
 void Battleground::AddPlayerToResurrectQueue(ObjectGuid npc_guid, ObjectGuid player_guid)
 {
+    if (std::find(m_ResurrectQueue.begin(), m_ResurrectQueue.end(), player_guid) != m_ResurrectQueue.end())
+        return;
+
+    for (auto& [guideGuid, queue] : m_ReviveQueue)
+    {
+        auto it = std::find(queue.begin(), queue.end(), player_guid);
+        if (it == queue.end())
+            continue;
+
+        if (guideGuid == npc_guid)
+            return;
+
+        queue.erase(it);
+    }
+
     m_ReviveQueue[npc_guid].push_back(player_guid);
 
     Player* player = ObjectAccessor::FindPlayer(player_guid);
@@ -1770,7 +1785,7 @@ void Battleground::RelocateDeadPlayers(ObjectGuid queueIndex)
             //end npcbot
 
             Player* player = ObjectAccessor::FindPlayer(guid);
-            if (!player)
+            if (!player || !player->HasPlayerFlag(PLAYER_FLAGS_GHOST))
                 continue;
 
             if (!closestGrave)

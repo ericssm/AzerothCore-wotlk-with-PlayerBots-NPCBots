@@ -1334,7 +1334,7 @@ public:
     bool StoreNewItemInBestSlots(uint32 item_id, uint32 item_count);
     void AutoStoreLoot(uint8 bag, uint8 slot, uint32 loot_id, LootStore const& store, bool broadcast = false);
     void AutoStoreLoot(uint32 loot_id, LootStore const& store, bool broadcast = false) { AutoStoreLoot(NULL_BAG, NULL_SLOT, loot_id, store, broadcast); }
-    LootItem* StoreLootItem(uint8 lootSlot, Loot* loot, InventoryResult& msg);
+    LootItem* StoreLootItem(uint8 lootSlot, Loot* loot, InventoryResult& msg, CharacterDatabaseTransaction trans = nullptr);
     void UpdateLootAchievements(LootItem* item, Loot* loot);
     void UpdateTitansGrip();
 
@@ -1820,7 +1820,7 @@ public:
     void UpdatePotionCooldown(Spell* spell = nullptr);
     void AtExitCombat() override;
 
-    void setResurrectRequestData(ObjectGuid guid, uint32 mapId, float X, float Y, float Z, uint32 health, uint32 mana)
+    void setResurrectRequestData(ObjectGuid guid, uint32 mapId, float X, float Y, float Z, uint32 health, uint32 mana, bool useTimer = true)
     {
         m_resurrectGUID = guid;
         m_resurrectMap = mapId;
@@ -1829,10 +1829,13 @@ public:
         m_resurrectZ = Z;
         m_resurrectHealth = health;
         m_resurrectMana = mana;
+        _resurrectUseTimer = useTimer;
     }
-    void clearResurrectRequestData() { setResurrectRequestData(ObjectGuid::Empty, 0, 0.0f, 0.0f, 0.0f, 0, 0); }
+    void clearResurrectRequestData() { setResurrectRequestData(ObjectGuid::Empty, 0, 0.0f, 0.0f, 0.0f, 0, 0, false); }
     [[nodiscard]] bool isResurrectRequestedBy(ObjectGuid guid) const { return m_resurrectGUID && m_resurrectGUID == guid; }
     [[nodiscard]] bool isResurrectRequested() const { return m_resurrectGUID; }
+    [[nodiscard]] bool HasResurrectRequestTimer() const { return _resurrectUseTimer; }
+    [[nodiscard]] bool HasCorpseReclaimDelay() const;
     void ResurectUsingRequestData();
 
     [[nodiscard]] uint8 getCinematic() const
@@ -3064,6 +3067,8 @@ private:
     uint32 m_flightSpellActivated;
 
     WorldLocation _corpseLocation;
+    bool _resurrectUseTimer = false;
+    TimePoint _corpseReclaimAllowedTime = TimePoint::min();
 
     Optional<float> _farSightDistance = { };
 
