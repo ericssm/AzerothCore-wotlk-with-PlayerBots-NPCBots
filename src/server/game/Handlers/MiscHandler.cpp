@@ -126,9 +126,10 @@ void WorldSession::HandleGossipSelectOptionOpcode(WorldPacket& recv_data)
     else if (guid.IsGameObject())
     {
         go = _player->GetMap()->GetGameObject(guid);
-        if (!go)
+        if (!go || !go->isSpawned() || !_player->CanUseGameObjectNow() || !go->IsWithinDistInMap(_player))
         {
-            LOG_DEBUG("network", "WORLD: HandleGossipSelectOptionOpcode - GameObject ({}) not found.", guid.ToString());
+            LOG_DEBUG("network", "WORLD: HandleGossipSelectOptionOpcode - GameObject ({}) not found or you can't interact with it.", guid.ToString());
+            _player->PlayerTalkClass->SendCloseGossip();
             return;
         }
     }
@@ -1503,6 +1504,13 @@ void WorldSession::HandleMoveFlagChangeOpcode(WorldPacket& recv_data)
         return;
     }
 
+    Unit* mover = _player->m_mover;
+    if (!mover || !mover->IsInWorld() || mover->IsDuringRemoveFromWorld() || guid != mover->GetGUID())
+    {
+        recv_data.rfinish(); // prevent warnings spam
+        return;
+    }
+
     recv_data >> counter;
 
     MovementInfo movementInfo;
@@ -1512,22 +1520,19 @@ void WorldSession::HandleMoveFlagChangeOpcode(WorldPacket& recv_data)
     if (opcode != CMSG_MOVE_GRAVITY_DISABLE_ACK && opcode != CMSG_MOVE_GRAVITY_ENABLE_ACK)
         recv_data >> isApplied;
 
-    sScriptMgr->AnticheatSetCanFlybyServer(_player, movementInfo.HasMovementFlag(MOVEMENTFLAG_CAN_FLY));
-
-    Unit* mover = _player->m_mover;
-    Player* plrMover = mover->ToPlayer();
-
-    mover->m_movementInfo.flags = movementInfo.GetMovementFlags();
-
     // old map - async processing, ignore
     if (counter <= _player->GetMapChangeOrderCounter())
         return;
+
+    Player* plrMover = mover->ToPlayer();
 
     if (!ProcessMovementInfo(movementInfo, mover, plrMover, recv_data))
     {
         recv_data.rfinish();                     // prevent warnings spam
         return;
     }
+
+    sScriptMgr->AnticheatSetCanFlybyServer(_player, movementInfo.HasMovementFlag(MOVEMENTFLAG_CAN_FLY));
 
     if (_player->GetPendingFlightChange() == counter && opcode == CMSG_MOVE_SET_CAN_FLY_ACK)
         _player->SetPendingFlightChange(false);
@@ -1732,13 +1737,46 @@ void WorldSession::HandleUpdateMissileTrajectory(WorldPacket& recvPacket)
     recvPacket >> targetX >> targetY >> targetZ;
     recvPacket >> moveStop;
 
-    Unit* caster = ObjectAccessor::GetUnit(*_player, guid);
-    Spell* spell = caster ? caster->GetCurrentSpell(CURRENT_GENERIC_SPELL) : nullptr;
-    if (!spell || spell->m_spellInfo->Id != spellId || !spell->m_targets.HasDst() || !spell->m_targets.HasSrc())
+    if (!SpellCastTargets::IsValidTrajectory(elevation, speed) ||
+        !Acore::IsValidMapCoord(curX, curY, curZ) || !Acore::IsValidMapCoord(targetX, targetY, targetZ))
     {
         recvPacket.rfinish();
         return;
     }
+
+    Unit* caster = ObjectAccessor::GetUnit(*_player, guid);
+    if (!caster || (caster != _player->m_mover && caster->GetCharmerOrOwnerOrOwnGUID() != _player->GetGUID()))
+    {
+        recvPacket.rfinish();
+        return;
+    }
+
+    constexpr float MAX_TRAJECTORY_LAUNCH_OFFSET = 15.0f;
+    constexpr float MAX_TRAJECTORY_TARGET_RANGE = 300.0f;
+
+    Spell* spell = caster->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+    if (!spell || (spell->getState() != SPELL_STATE_PREPARING && spell->getState() != SPELL_STATE_DELAYED) ||
+        spell->m_spellInfo->Id != spellId || !spell->m_targets.HasDst() || !spell->m_targets.HasSrc() ||
+        !spell->m_targets.HasTraj())
+    {
+        recvPacket.rfinish();
+        return;
+    }
+
+    if (spell->HasUpdatedMissileTrajectory() || spell->HasUpdatedProjectilePosition())
+    {
+        recvPacket.rfinish();
+        return;
+    }
+
+    if (!caster->IsWithinDist3d(curX, curY, curZ, MAX_TRAJECTORY_LAUNCH_OFFSET) ||
+        !caster->IsWithinDist3d(targetX, targetY, targetZ, MAX_TRAJECTORY_TARGET_RANGE))
+    {
+        recvPacket.rfinish();
+        return;
+    }
+
+    spell->MarkMissileTrajectoryUpdated();
 
     Position pos = *spell->m_targets.GetSrcPos();
     pos.Relocate(curX, curY, curZ);
@@ -1750,6 +1788,9 @@ void WorldSession::HandleUpdateMissileTrajectory(WorldPacket& recvPacket)
 
     spell->m_targets.SetElevation(elevation);
     spell->m_targets.SetSpeed(speed);
+
+    if (spell->getState() == SPELL_STATE_DELAYED)
+        spell->RecalculateDelayMomentForDst();
 
     if (moveStop)
         HandleEmbeddedMovement(recvPacket);
