@@ -2395,7 +2395,7 @@ void Unit::DealDamageShieldDamage(Unit* victim)
             continue;
         }
 
-        uint32 damage = uint32(std::max(0, (*dmgShieldItr)->GetAmount())); // xinef: done calculated at amount calculation
+        uint32 damage = uint32(std::max(0, (*dmgShieldItr)->GetAmount()));
 
         if (Unit* caster = (*dmgShieldItr)->GetCaster())
         {
@@ -3029,6 +3029,13 @@ void Unit::AttackerStateUpdate(Unit* victim, WeaponAttackType attType /*= BASE_A
 
     if (attType != BASE_ATTACK && attType != OFF_ATTACK)
         return;                                             // ignore ranged case
+
+    // A creature swinging at a victim while both stand still is still fighting: refresh its own leash timer.
+    // Swings landed during a chase do not count, so a faster creature cannot chase its victim forever. The spline
+    // alone does not tell: it is also finalized while the chaser waits for the player's next movement packet.
+    if (Creature* creature = ToCreature())
+        if (!creature->GetCharmerOrOwnerGUID().IsPlayer() && creature->movespline->Finalized() && !victim->isMoving())
+            creature->UpdateLeashExtensionTime();
 
     // Let the pet know we've started attacking someting. Handles melee attacks only
     // Spells such as auto-shot and others handled in WorldSession::HandleCastSpellOpcode
@@ -11608,6 +11615,12 @@ int32 Unit::ModifyPower(Powers power, int32 dVal, bool withPowerUpdate /*= true*
     return gain;
 }
 
+// Group visibility must not reveal a stealthed or invisible duelist, or their units, to the opponent.
+static bool IsDuelingWith(Player const* player, Player const* opponent)
+{
+    return player->duel && player->duel->State != DUEL_STATE_CHALLENGED && player->duel->Opponent == opponent;
+}
+
 bool Unit::IsAlwaysVisibleFor(WorldObject const* seer) const
 {
     if (WorldObject::IsAlwaysVisibleFor(seer))
@@ -11622,12 +11635,11 @@ bool Unit::IsAlwaysVisibleFor(WorldObject const* seer) const
         if (Unit* owner =  GetOwner())
             if (Player* ownerPlayer = owner->ToPlayer())
                 if (ownerPlayer->IsGroupVisibleFor(seerPlayer))
-                    return true;
-
-    //npcbot - bots are always visible for owner
-    if (GetCreator() && (seer->ToUnit() == GetCreator() || (seer->IsCreature() && seer->ToCreature()->GetCreator() == GetCreator())))
-        return true;
-    //end npcbot
+                {
+                    bool hidden = m_stealth.GetFlags() || m_invisibility.GetFlags();
+                    if (!hidden || !IsDuelingWith(ownerPlayer, seerPlayer))
+                        return true;
+                }
 
     return false;
 }
@@ -11643,7 +11655,7 @@ bool Unit::IsAlwaysDetectableFor(WorldObject const* seer) const
     if (Player* ownerPlayer = GetSpellModOwner())
         if (Player const* seerPlayer = seer->ToPlayer())
         {
-            if (ownerPlayer->IsGroupVisibleFor(seerPlayer))
+            if (ownerPlayer->IsGroupVisibleFor(seerPlayer) && !IsDuelingWith(ownerPlayer, seerPlayer))
                 return true;
         }
 
@@ -12327,7 +12339,7 @@ float Unit::GetSpellMaxRangeForTarget(Unit const* target, SpellInfo const* spell
         return spellInfo->GetMaxRange(true);
     }
 
-    return spellInfo->GetMaxRange(!IsHostileTo(target));
+    return spellInfo->GetMaxRange(IsValidAssistTarget(target));
 }
 
 float Unit::GetSpellMinRangeForTarget(Unit const* target, SpellInfo const* spellInfo) const
@@ -12342,7 +12354,7 @@ float Unit::GetSpellMinRangeForTarget(Unit const* target, SpellInfo const* spell
         return spellInfo->GetMinRange();
     }
 
-    return spellInfo->GetMinRange(!IsHostileTo(target));
+    return spellInfo->GetMinRange(target && IsValidAssistTarget(target));
 }
 
 void Unit::SetAnimTier(AnimTier animTier)
