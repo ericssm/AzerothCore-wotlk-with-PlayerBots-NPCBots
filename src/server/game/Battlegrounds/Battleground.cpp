@@ -411,6 +411,28 @@ inline void Battleground::_ProcessResurrect(uint32 diff)
                 bool castVisual = false;
                 for (ObjectGuid const& guid : queue)
                 {
+                    //npcbot
+                    if (guid.IsCreature())
+                    {
+                        if (Creature const* cbot = BotDataMgr::FindBot(guid.GetEntry()))
+                        {
+                            Creature* bot = const_cast<Creature*>(cbot);
+                            ASSERT(bot->IsInWorld());
+                            if (!sh)
+                                sh = bot->GetMap()->GetCreature(guid);
+                            if (sh)
+                            {
+                                if (bot->GetExactDist(sh) > 15.0f)
+                                    bot->NearTeleportTo(*sh);
+                                sh->CastSpell(sh, SPELL_SPIRIT_HEAL, true);
+                            }
+                            bot->CastSpell(bot, SPELL_RESURRECTION_VISUAL, true);
+                            m_ResurrectQueue.push_back(guid);
+                        }
+                        continue;
+                    }
+                    //end npcbot
+
                     Player* player = ObjectAccessor::FindPlayer(guid);
                     if (!player || !player->IsInWorld())
                         continue;

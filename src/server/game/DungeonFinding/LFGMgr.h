@@ -394,6 +394,9 @@ namespace lfg
     {
         time_t cancelTime;                                     ///< Time when the rolecheck will fail
         LfgRolesMap roles;                                     ///< Player selected roles
+        //npcbot
+        LfgRolesMap bot_roles;                                 ///< NPCBot selected roles
+        //end npcbot
         LfgRoleCheckState state;                               ///< State of the rolecheck
         LfgDungeonSet dungeons;                                ///< Dungeons group is applying for (expanded random dungeons)
         uint32 rDungeonId;                                     ///< Random Dungeon Id.

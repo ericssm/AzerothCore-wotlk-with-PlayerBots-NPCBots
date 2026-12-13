@@ -857,21 +857,22 @@ namespace lfg
 
         //npcbot
         const uint32 PLAYER_ROLE_ANY = PLAYER_ROLE_TANK | PLAYER_ROLE_HEALER | PLAYER_ROLE_DAMAGE;
-        auto try_generate_fake_dungeon_bots = [gguid, isContinue, &dungeons, this](LfgRoleCheck& role_check) {
-            if (BotCfg::IsNpcBotModEnabled() && BotCfg::IsNpcBotDungeonFinderBotGenerationEnabled() && role_check.roles.size() < std::size_t(MAXGROUPSIZE))
+        auto try_generate_fake_dungeon_bots = [isContinue, &players, &dungeons, this](LfgRoleCheck& role_check) {
+            if (BotCfg::IsNpcBotModEnabled() && BotCfg::IsNpcBotDungeonFinderBotGenerationEnabled() && players.size() < static_cast<std::size_t>(MAXGROUPSIZE))
             {
                 const uint32 fake_entry = BOT_GIVER_ENTRY;
                 ObjectGuid::LowType counter = 1;
-                while (role_check.roles.size() < static_cast<std::size_t>(MAXGROUPSIZE))
+                while (players.size() < static_cast<std::size_t>(MAXGROUPSIZE))
                 {
                     ObjectGuid fake_guid = ObjectGuid::Create<HighGuid::Unit>(fake_entry, counter++);
+                    players.insert(fake_guid);
                     if (!isContinue)
                         SetSelectedDungeons(fake_guid, dungeons);
-                    role_check.roles.emplace(fake_guid, 0);
-                    UpdateRoleCheck(gguid, fake_guid, PLAYER_ROLE_ANY & ~PLAYER_ROLE_LEADER);
+                    role_check.bot_roles.emplace(fake_guid, PLAYER_ROLE_ANY & ~PLAYER_ROLE_LEADER);
                 }
             }
         };
+        LfgRoleCheck& roleCheck = RoleChecksStore[gguid];
         //end npcbot
 
         if (grp)                                               // Begin rolecheck
@@ -895,10 +896,56 @@ namespace lfg
                     SetState(pguid, LFG_STATE_ROLECHECK);
                     if (!isContinue)
                         SetSelectedDungeons(pguid, dungeons);
+
+                    //npcbot
+                    if (!plrg->HaveBot())
+                        continue;
+                    //add npcbot
+                    for (auto const& [bguid, bot] : *plrg->GetBotMgr()->GetBotMap())
+                    {
+                        if (!bot || !players.contains(bguid) || !grp->IsMember(bguid))
+                            continue;
+
+                        SetState(bguid, LFG_STATE_ROLECHECK);
+                        if (!isContinue)
+                            SetSelectedDungeons(bguid, dungeons);
+
+                        uint8 broles = PLAYER_ROLE_ANY & ~PLAYER_ROLE_LEADER;
+                        if (!!(roles & PLAYER_ROLE_TANK) || !(bot->GetBotRoles() & BOT_ROLE_TANK))
+                            broles &= ~PLAYER_ROLE_TANK;
+                        if (!!(roles & PLAYER_ROLE_HEALER) || !(bot->GetBotRoles() & BOT_ROLE_HEAL))
+                            broles &= ~PLAYER_ROLE_HEALER;
+
+                        roleCheck.bot_roles.emplace(bguid, broles);
+                    }
+                    //end npcbot
                 }
             }
+            //npcbot
+            try_generate_fake_dungeon_bots(roleCheck);
+            //end npcbot
             BeginRoleCheck(gguid, guid, roles, players, roleCheckDungeons, rDungeonId);
         }
+        //npcbot
+        else if (BotCfg::IsNpcBotModEnabled() && BotCfg::IsNpcBotDungeonFinderBotGenerationEnabled())
+        {
+            LfgRoleCheck& roleCheck = RoleChecksStore[gguid];
+            LfgDungeonSet roleCheckDungeons = dungeons;
+            if (rDungeonId)
+            {
+                dungeons.clear();
+                dungeons.insert(rDungeonId);
+            }
+            SetState(gguid, LFG_STATE_ROLECHECK);
+            LfgUpdateData updateData = LfgUpdateData(LFG_UPDATETYPE_JOIN_QUEUE, dungeons, comment);
+            player->GetSession()->SendLfgUpdateParty(updateData);
+            SetState(guid, LFG_STATE_ROLECHECK);
+            if (!isContinue)
+                SetSelectedDungeons(guid, dungeons);
+            try_generate_fake_dungeon_bots(roleCheck);
+            BeginRoleCheck(gguid, guid, roles, players, roleCheckDungeons, rDungeonId);
+        }
+        //end npcbot
         else                                                   // Add player to queue
         {
             LfgRolesMap rolesMap;
@@ -1586,6 +1633,11 @@ namespace lfg
         roleCheck.rDungeonId = rDungeonId;
         for (ObjectGuid const& member : members)
             roleCheck.roles[member] = PLAYER_ROLE_NONE;
+
+        //npcbot
+        for (auto const& [bguid, broles] : roleCheck.bot_roles)
+            roleCheck.roles[bguid] = broles;
+        //end npcbot
 
         UpdateRoleCheck(gguid, leader, roles);
     }

@@ -1189,54 +1189,31 @@ void Creature::CalculateMinMaxDamage(WeaponAttackType attType, bool normalized, 
     float weaponMinDamage = GetWeaponDamageRange(attType, MINDAMAGE);
     float weaponMaxDamage = GetWeaponDamageRange(attType, MAXDAMAGE);
 
-    //npcbot: support for feral form
-    if (IsNPCBot() && IsInFeralForm())
+    //npcbot
+    if (IsNPCBot())
     {
-        float att_speed = GetAPMultiplier(attType, false);
-        uint8 lvl = GetLevel();
-        if (lvl > 60)
-            lvl = 60;
-
-        weaponMinDamage = lvl*0.85f*att_speed;
-        weaponMaxDamage = lvl*1.25f*att_speed;
-    }
-    else
-    //end npcbot
-    // Disarm for creatures
-    if (HasWeapon(attType) && !HasWeaponForAttack(attType))
-    {
-        //npcbot: mimic player-like disarm (retain damage)
-        if (IsNPCBot())
+        const float att_speed = GetAPMultiplier(attType, false);
+        if (IsInFeralForm())
+        {
+            //npcbot: support for feral form
+            const uint8 lvl = std::min<uint8>(GetLevel(), 60);
+            weaponMinDamage = lvl * 0.85f * att_speed;
+            weaponMaxDamage = lvl * 1.25f * att_speed;
+        }
+        else if (HasWeapon(attType) && !HasWeaponForAttack(attType))
         {
             // Main hand melee is always usable, but disarm reduces damage drastically
-            if (attType == BASE_ATTACK)
-            {
-                weaponMinDamage *= 0.25f;
-                weaponMaxDamage *= 0.25f;
-            }
-            else
-            {
-                weaponMinDamage = 0.0f;
-                weaponMaxDamage = 0.0f;
-            }
+            weaponMinDamage *= (attType == BASE_ATTACK) ? 0.25f : 0.0f;
+            weaponMaxDamage *= (attType == BASE_ATTACK) ? 0.25f : 0.0f;
         }
-        else
+        else if (attType == RANGED_ATTACK)
         {
-        //end npcbot
-        minDamage *= 0.5f;
-        maxDamage *= 0.5f;
-        //npcbot
+            //npcbot: support for ammo
+            weaponMinDamage += GetCreatureAmmoDPS() * att_speed;
+            weaponMaxDamage += GetCreatureAmmoDPS() * att_speed;
         }
     }
     //end npcbot
-    //npcbot: support for ammo
-    else if (attType == RANGED_ATTACK)
-    {
-        float att_speed = GetAPMultiplier(attType, false);
-        weaponMinDamage += GetCreatureAmmoDPS() * att_speed;
-        weaponMaxDamage += GetCreatureAmmoDPS() * att_speed;
-    //end npcbot
-    }
 
     float attackPower      = GetTotalAttackPowerValue(attType);
     float attackSpeedMulti = GetAPMultiplier(attType, normalized);
@@ -1258,6 +1235,9 @@ void Creature::CalculateMinMaxDamage(WeaponAttackType attType, bool normalized, 
     maxDamage = ((weaponMaxDamage + baseValue) * dmgMultiplier * basePct + totalValue) * totalPct;
 
     // Disarm for creatures
+    //npcbot: disarm is handled above
+    if (!IsNPCBot())
+    //end npcbot
     if (HasWeapon(attType) && !HasWeaponForAttack(attType))
     {
         minDamage *= 0.5f;

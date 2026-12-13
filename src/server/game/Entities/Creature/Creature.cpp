@@ -4488,15 +4488,15 @@ void Creature::CastCreatureItemCombatSpell(DamageInfo const& damageInfo)
         bot_AI->CastBotItemCombatSpell(damageInfo);
 }
 
-//bool Creature::HasSpellCooldown(uint32 spell_id) const
-//{
-//    if (bot_AI)
-//        return !bot_AI->IsSpellReady(sSpellMgr->GetSpellInfo(spell_id)->GetFirstRankSpell()->Id, bot_AI->GetLastDiff(), false);
-//    else if (bot_pet_AI)
-//        return !bot_pet_AI->IsSpellReady(sSpellMgr->GetSpellInfo(spell_id)->GetFirstRankSpell()->Id, bot_pet_AI->GetLastDiff(), false);
-//
-//    return false;
-//}
+bool Creature::HasSpellCooldown(uint32 spell_id) const
+{
+    if (bot_AI)
+        return !bot_AI->IsSpellReady(sSpellMgr->GetSpellInfo(spell_id)->GetFirstRankSpell()->Id, bot_AI->GetLastDiff(), false);
+    else if (bot_pet_AI)
+        return !bot_pet_AI->IsSpellReady(sSpellMgr->GetSpellInfo(spell_id)->GetFirstRankSpell()->Id, bot_pet_AI->GetLastDiff(), false);
+
+    return false;
+}
 void Creature::AddBotSpellCooldown(uint32 spellId, uint32 cooldown)
 {
     if (bot_AI)

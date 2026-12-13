@@ -165,8 +165,13 @@ public:
         float Orientation = 0.0f; // the creature's "real" orientation while casting
     } _spellFocusInfo;
 
-    [[nodiscard]] uint32 GetShieldBlockValue() const;
-    
+    [[nodiscard]] uint32 GetShieldBlockValue() const override
+    ;/*
+    {
+        return (GetLevel() / 2 + uint32(GetStat(STAT_STRENGTH) / 20));
+    }
+    */
+
     [[nodiscard]] SpellSchoolMask GetMeleeDamageSchoolMask(WeaponAttackType /*attackType*/ = BASE_ATTACK, uint8 /*damageIndex*/ = 0) const override { return m_meleeDamageSchoolMask; }
     void SetMeleeDamageSchool(SpellSchools school) { m_meleeDamageSchoolMask = SpellSchoolMask(1 << school); }
 
@@ -525,7 +530,7 @@ public:
     MeleeHitOutcome BotRollMeleeOutcomeAgainst(Unit const* victim, WeaponAttackType attType) const;
 
     void CastCreatureItemCombatSpell(DamageInfo const& damageInfo);
-    //bool HasSpellCooldown(uint32 spellId) const;
+    bool HasSpellCooldown(uint32 spellId) const;
     void AddBotSpellCooldown(uint32 spellId, uint32 cooldown);
     void ReleaseBotSpellCooldown(uint32 spellId);
     void SpendBotRunes(SpellInfo const* spellInfo, bool didHit);

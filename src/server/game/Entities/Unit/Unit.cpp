@@ -11635,11 +11635,12 @@ bool Unit::IsAlwaysVisibleFor(WorldObject const* seer) const
         if (Unit* owner =  GetOwner())
             if (Player* ownerPlayer = owner->ToPlayer())
                 if (ownerPlayer->IsGroupVisibleFor(seerPlayer))
-                {
-                    bool hidden = m_stealth.GetFlags() || m_invisibility.GetFlags();
-                    if (!hidden || !IsDuelingWith(ownerPlayer, seerPlayer))
-                        return true;
-                }
+                    return true;
+
+    //npcbot - bots are always visible for owner
+    if (GetCreator() && (seer->ToUnit() == GetCreator() || (seer->IsCreature() && seer->ToCreature()->GetCreator() == GetCreator())))
+        return true;
+    //end npcbot
 
     return false;
 }
