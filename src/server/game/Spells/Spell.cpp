@@ -7182,7 +7182,7 @@ SpellCastResult Spell::CheckCast(bool strict, uint32* param1, uint32* param2)
                             return SPELL_FAILED_CANT_BE_CHARMED;
                         //end npcbot
 
-                        if (target->GetOwnerGUID() && target->GetOwnerGUID().IsPlayer())
+                        if (target->GetOwnerGUID() && target->IsCharmedOwnedByPlayerOrPlayer())
                             return SPELL_FAILED_TARGET_IS_PLAYER_CONTROLLED;
 
                         if (target->IsPet() && (!target->GetOwner() || target->GetOwner()->ToPlayer()))
