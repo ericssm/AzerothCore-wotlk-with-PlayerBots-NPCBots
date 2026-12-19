@@ -196,11 +196,8 @@ public:
 
         for (uint8 i = 0; i < TOTAL_LOCALES; ++i)
         {
-            if (!IsLocaleRegistered(LocaleConstant(i)))
-                continue;
-
             LocaleConstant locale = static_cast<LocaleConstant>(i);
-            if (locale == defaultLocale)
+            if (locale == defaultLocale || !IsLocaleRegistered(locale))
                 continue;
 
             if (sWorld->GetAvailableDbcLocale(locale) != defaultLocale)
@@ -210,9 +207,6 @@ public:
         std::string availableLocales;
         for (uint8 i = 0; i < TOTAL_LOCALES; ++i)
         {
-            if (!IsLocaleRegistered(LocaleConstant(i)))
-                continue;
-
             if (!(availableLocalesMask & (1 << i)))
                 continue;
 
