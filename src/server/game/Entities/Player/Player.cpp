@@ -3844,7 +3844,7 @@ void Player::RemoveArenaSpellCooldowns(bool removeActivePetCooldowns)
     SpellHistory::Clock::time_point const longCooldownEnd = GameTime::GetSystemTime() + 10min;
     GetSpellHistory()->ResetCooldowns([longCooldownEnd](SpellHistory::CooldownStorageType::iterator itr) -> bool
     {
-        SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(itr->first);
+        SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(itr->first.SpellId);
         if (!spellInfo)
             return false;
 
@@ -5515,29 +5515,6 @@ float Player::GetExpertiseDodgeOrParryReduction(WeaponAttackType attType) const
             break;
     }
     return 0.0f;
-}
-
-float Player::OCTRegenHPPerSpirit()
-{
-    uint8 level = GetLevel();
-    uint32 pclass = getClass();
-
-    if (level > GT_MAX_LEVEL)
-        level = GT_MAX_LEVEL;
-
-    GtOCTRegenHPEntry     const* baseRatio = sGtOCTRegenHPStore.LookupEntry((pclass - 1) * GT_MAX_LEVEL + level - 1);
-    GtRegenHPPerSptEntry  const* moreRatio = sGtRegenHPPerSptStore.LookupEntry((pclass - 1) * GT_MAX_LEVEL + level - 1);
-    if (!baseRatio || !moreRatio)
-        return 0.0f;
-
-    // Formula from PaperDollFrame script
-    float spirit = GetStat(STAT_SPIRIT);
-    float baseSpirit = spirit;
-    if (baseSpirit > 50)
-        baseSpirit = 50;
-    float moreSpirit = spirit - baseSpirit;
-    float regen = (baseSpirit * baseRatio->ratio + moreSpirit * moreRatio->ratio) * 2;
-    return regen;
 }
 
 float Player::OCTRegenMPPerSpirit()
@@ -12139,7 +12116,8 @@ void Player::ApplyEquipCooldown(Item* pItem)
             continue;
 
         // Don't replace longer cooldowns by equip cooldown if we have any.
-        if (spellInfo && GetSpellHistory()->HasItemCooldown(spellData.SpellId, pItem->GetEntry()) && GetSpellHistory()->GetRemainingCooldown(spellInfo) > 30 * IN_MILLISECONDS)
+        if (spellInfo && GetSpellHistory()->HasItemCooldown(spellData.SpellId, pItem->GetEntry())
+            && GetSpellHistory()->GetRemainingCooldown(spellInfo, pItem->GetEntry()) > 30 * IN_MILLISECONDS)
             continue;
 
         // xinef: dont apply eqiup cooldown for spells with this attribute
@@ -12147,7 +12125,8 @@ void Player::ApplyEquipCooldown(Item* pItem)
             continue;
 
         GetSpellHistory()->AddCooldown(spellData.SpellId, pItem->GetEntry(), 30s);
-        GetSpellHistory()->AnnounceToSpectators(spellData.SpellId, 30 * IN_MILLISECONDS);
+        GetSpellHistory()->AnnounceToSpectators(SpellHistory::SpellCooldownKey{ uint32(spellData.SpellId), 0 },
+            30 * IN_MILLISECONDS);
 
         WorldPacket data(SMSG_ITEM_COOLDOWN, 12);
         data << pItem->GetGUID();
@@ -12169,6 +12148,35 @@ void Player::ApplyEquipCooldown(Item* pItem)
         for (uint8 effect = 0; effect < MAX_SPELL_ITEM_ENCHANTMENT_EFFECTS; ++effect)
             if (enchantment->type[effect] == ITEM_ENCHANTMENT_TYPE_EQUIP_SPELL && enchantment->spellid[effect])
                 applyProcCooldown(enchantment->spellid[effect]);
+
+        // use-spell enchantments are not listed in the item template spell list either
+        for (uint8 effect = 0; effect < MAX_SPELL_ITEM_ENCHANTMENT_EFFECTS; ++effect)
+        {
+            if (enchantment->type[effect] != ITEM_ENCHANTMENT_TYPE_USE_SPELL || !enchantment->spellid[effect])
+                continue;
+
+            SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(enchantment->spellid[effect]);
+            if (!spellInfo)
+                continue;
+
+            // same floor as an item template on-use spell: no cooldown for an insignificant spell cooldown
+            if (spellInfo->RecoveryTime <= 3000 && spellInfo->CategoryRecoveryTime <= 3000)
+                continue;
+
+            // never shorten a longer cooldown this item entry already has
+            if (GetSpellHistory()->HasCooldown(spellInfo->Id, pItem->GetEntry())
+                && GetSpellHistory()->GetRemainingCooldown(spellInfo, pItem->GetEntry()) > 30 * IN_MILLISECONDS)
+                continue;
+
+            GetSpellHistory()->AddCooldown(spellInfo->Id, pItem->GetEntry(), 30s, true);
+            GetSpellHistory()->AnnounceToSpectators(SpellHistory::SpellCooldownKey{ spellInfo->Id, pItem->GetEntry() },
+                30 * IN_MILLISECONDS);
+
+            WorldPacket data(SMSG_ITEM_COOLDOWN, 12);
+            data << pItem->GetGUID();
+            data << uint32(spellInfo->Id);
+            SendDirectMessage(&data);
+        }
     }
 }
 
