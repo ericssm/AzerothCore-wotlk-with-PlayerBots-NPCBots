@@ -157,6 +157,9 @@ namespace lfg
             // group
             if (Group* group = player->GetGroup())
                 if (!group->isBGGroup() && !group->isBFGroup() && group->GetMembersCount() <= 1u)
+                //npcbot
+                if (!player->GetSession()->PlayerLoading())
+                //end npcbot
                     group->Disband();
 
             //npcbot
